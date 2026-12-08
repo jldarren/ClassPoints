@@ -4,13 +4,18 @@ import com.google.gson.Gson;
 import fi.iki.elonen.NanoHTTPD;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import top.ligoudaner.classpoints.db.AppDatabase;
 import top.ligoudaner.classpoints.model.Student;
+import top.ligoudaner.classpoints.model.Rule;
 
 public class SyncServer extends NanoHTTPD {
     private final AppDatabase db;
+    private final PokemonRewards rewards;
     private final Gson gson = new Gson();
     private OnDataChangeListener listener;
 
@@ -22,9 +27,10 @@ public class SyncServer extends NanoHTTPD {
         this.listener = listener;
     }
 
-    public SyncServer(int port, AppDatabase db) {
+    public SyncServer(int port, AppDatabase db, PokemonRewards rewards) {
         super(port);
         this.db = db;
+        this.rewards = rewards;
     }
 
     @Override
@@ -81,17 +87,7 @@ public class SyncServer extends NanoHTTPD {
                 Object scoreObj = params.get("score");
                 double score = (scoreObj instanceof Number) ? ((Number) scoreObj).doubleValue() : Double.parseDouble(scoreObj.toString());
 
-                Student student = db.studentDao().getStudentById(studentId);
-                if (student != null) {
-                    student.currentWeeklyPoints += score;
-                    student.totalPoints += score; // 同步更新累积总分
-                    db.studentDao().update(student);
-
-                    top.ligoudaner.classpoints.model.PointRecord record = new top.ligoudaner.classpoints.model.PointRecord(
-                            student.id, category, description, score,
-                            System.currentTimeMillis(), DateUtils.getWeekIdentifier()
-                    );
-                    db.pointRecordDao().insert(record);
+                if (rewards.score(Collections.singletonList(studentId), new Rule(category, description, score), true) > 0) {
 
                     // 通知 UI 刷新
                     if (listener != null) {
@@ -121,21 +117,11 @@ public class SyncServer extends NanoHTTPD {
                 Object scoreObj = params.get("score");
                 double score = (scoreObj instanceof Number) ? ((Number) scoreObj).doubleValue() : Double.parseDouble(scoreObj.toString());
 
-                for (Double idD : studentIdsRaw) {
-                    int studentId = idD.intValue();
-                    Student student = db.studentDao().getStudentById(studentId);
-                    if (student != null) {
-                        student.currentWeeklyPoints += score;
-                        student.totalPoints += score; // 同步更新累积总分
-                        db.studentDao().update(student);
-
-                        top.ligoudaner.classpoints.model.PointRecord record = new top.ligoudaner.classpoints.model.PointRecord(
-                                student.id, category, description, score,
-                                System.currentTimeMillis(), DateUtils.getWeekIdentifier()
-                        );
-                        db.pointRecordDao().insert(record);
-                    }
+                LinkedHashSet<Integer> ids = new LinkedHashSet<>();
+                for (Double id : studentIdsRaw) {
+                    ids.add(id.intValue());
                 }
+                rewards.score(new ArrayList<>(ids), new Rule(category, description, score), true);
 
                 if (listener != null) listener.onDataChanged();
                 response = newFixedLengthResponse(Response.Status.OK, "application/json", "{\"status\":\"success\"}");

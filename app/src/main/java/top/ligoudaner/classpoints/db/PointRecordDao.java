@@ -13,6 +13,12 @@ public interface PointRecordDao {
     @Insert
     void insert(PointRecord record);
 
+    @Query("SELECT COALESCE(SUM(rewardCredits), 0) FROM point_records WHERE studentId = :studentId")
+    double earnedRewards(int studentId);
+
+    @Query("UPDATE point_records SET rewardCredits = 0 WHERE rewardCredits != 0")
+    void clearRewards();
+
     @Query("SELECT * FROM point_records WHERE studentId = :studentId ORDER BY timestamp DESC")
     List<PointRecord> getRecordsByStudent(int studentId);
 

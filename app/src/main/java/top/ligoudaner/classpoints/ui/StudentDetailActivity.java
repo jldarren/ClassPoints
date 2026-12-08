@@ -2,6 +2,7 @@ package top.ligoudaner.classpoints.ui;
 
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -47,6 +48,10 @@ public class StudentDetailActivity extends AppCompatActivity {
 
         if (student != null) {
             binding.tvStudentInfo.setText("学号: " + student.id + "  姓名: " + student.name);
+            PokemonRewardDialog pokemon = new PokemonRewardDialog(this, db, student, binding.btnPokemon);
+            binding.btnPokemon.setVisibility(View.VISIBLE);
+            binding.btnPokemon.setOnClickListener(v -> pokemon.show());
+            pokemon.refreshEntry();
             setupPieChart();
             setupLineChart();
         }

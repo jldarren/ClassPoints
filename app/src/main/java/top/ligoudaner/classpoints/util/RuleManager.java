@@ -94,6 +94,16 @@ public class RuleManager {
         return new ArrayList<>(ruleGroups.keySet());
     }
 
+    public static List<Rule> getPositiveRules() {
+        List<Rule> positive = new ArrayList<>();
+        for (Rule rule : allRules) {
+            if (rule.score > 0) {
+                positive.add(rule);
+            }
+        }
+        return positive;
+    }
+
     public static List<Rule> getRulesByCategory(String category) {
         return ruleGroups.getOrDefault(category, new ArrayList<>());
     }

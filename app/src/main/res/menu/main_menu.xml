@@ -10,4 +10,8 @@
         android:id="@+id/action_battery_optimization"
         android:title="省电设置"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_pokemon_rewards"
+        android:title="宝可梦兑换设置"
+        app:showAsAction="never" />
 </menu>

@@ -50,7 +50,8 @@ import java.util.List;
 
 import top.ligoudaner.classpoints.databinding.ActivityMainBinding;
 import top.ligoudaner.classpoints.db.AppDatabase;
-import top.ligoudaner.classpoints.model.PointRecord;
+import top.ligoudaner.classpoints.util.PokemonRewards;
+import top.ligoudaner.classpoints.ui.PokemonRewardSettings;
 import top.ligoudaner.classpoints.model.Rule;
 import top.ligoudaner.classpoints.model.Student;
 import top.ligoudaner.classpoints.ui.StudentAdapter;
@@ -194,12 +195,13 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
     private void checkWeeklyReset() {
         long lastReset = prefs.getLong("last_reset", 0);
         if (DateUtils.isNewWeek(lastReset)) {
-            List<Student> students = db.studentDao().getAllStudents();
-            for (Student s : students) {
-                s.totalPoints += s.currentWeeklyPoints;
-                s.currentWeeklyPoints = 100;
-                db.studentDao().update(s);
-            }
+            db.runInTransaction(() -> {
+                for (Student s : db.studentDao().getAllStudents()) {
+                    s.totalPoints += s.currentWeeklyPoints;
+                    s.currentWeeklyPoints = 100;
+                    db.studentDao().update(s);
+                }
+            });
             prefs.edit().putLong("last_reset", System.currentTimeMillis()).apply();
             Toast.makeText(this, "新的一周，积分已重置", Toast.LENGTH_SHORT).show();
         }
@@ -502,27 +504,11 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
     }
 
     private void applyRuleToMultiple(List<Integer> studentIds, Rule rule) {
-        for (Integer id : studentIds) {
-            Student student = db.studentDao().getStudentById(id);
-            if (student != null) {
-                student.currentWeeklyPoints += rule.score;
-                db.studentDao().update(student);
-
-                PointRecord record = new PointRecord(
-                        student.id,
-                        rule.category,
-                        rule.description,
-                        rule.score,
-                        System.currentTimeMillis(),
-                        DateUtils.getWeekIdentifier()
-                );
-                db.pointRecordDao().insert(record);
-            }
-        }
+        int updated = new PokemonRewards(this, db).score(studentIds, rule, false);
         adapter.clearSelection();
         binding.btnBatchPoints.setVisibility(android.view.View.GONE);
         refreshList();
-        Toast.makeText(this, "已为 " + studentIds.size() + " 名学生应用了: " + rule.description, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "已为 " + updated + " 名学生应用了: " + rule.description, Toast.LENGTH_SHORT).show();
     }
 
     private String getLocalIpAddress() {
@@ -575,6 +561,9 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
     private void showSetupDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("初始化班级");
+        if (db.studentDao().getStudentCount() > 0) {
+            builder.setMessage("重新初始化将替换当前名单，并清空兑换积分和个人图鉴。");
+        }
         final EditText input = new EditText(this);
         input.setHint("请输入学生人数");
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -583,13 +572,25 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
         builder.setPositiveButton("确定", (dialog, which) -> {
             String text = input.getText().toString();
             if (!text.isEmpty()) {
-                int count = Integer.parseInt(text);
-                db.studentDao().deleteAll();
+                int count;
+                try {
+                    count = Integer.parseInt(text);
+                } catch (NumberFormatException e) {
+                    Toast.makeText(this, "请输入有效的学生人数", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (count <= 0) {
+                    return;
+                }
                 List<Student> students = new ArrayList<>();
                 for (int i = 1; i <= count; i++) {
                     students.add(new Student(i, "学生 " + i));
                 }
-                db.studentDao().insertAll(students);
+                db.runInTransaction(() -> {
+                    db.pointRecordDao().clearRewards();
+                    db.studentDao().deleteAll();
+                    db.studentDao().insertAll(students);
+                });
                 refreshList();
             }
         });
@@ -619,18 +620,9 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
     }
 
     private void applyRule(Student student, Rule rule) {
-        student.currentWeeklyPoints += rule.score;
-        db.studentDao().update(student);
-
-        PointRecord record = new PointRecord(
-                student.id,
-                rule.category,
-                rule.description,
-                rule.score,
-                System.currentTimeMillis(),
-                DateUtils.getWeekIdentifier()
-        );
-        db.pointRecordDao().insert(record);
+        if (new PokemonRewards(this, db).score(Collections.singletonList(student.id), rule, false) == 0) {
+            return;
+        }
 
         refreshList();
         Toast.makeText(this, "由于 " + rule.description + "，" + student.name + " " + (rule.score >= 0 ? "+" : "") + rule.score + "分", Toast.LENGTH_SHORT).show();
@@ -658,7 +650,10 @@ public class MainActivity extends AppCompatActivity implements RecognitionListen
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.action_about) {
+        if (item.getItemId() == R.id.action_pokemon_rewards) {
+            new PokemonRewardSettings(this, new PokemonRewards(this, db)).show();
+            return true;
+        } else if (item.getItemId() == R.id.action_about) {
             showAboutDialog();
             return true;
         } else if (item.getItemId() == R.id.action_battery_optimization) {

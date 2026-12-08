@@ -51,7 +51,7 @@ public class SyncService extends Service {
         wifiLock.acquire();
 
         AppDatabase db = AppDatabase.getDatabase(this);
-        syncServer = new SyncServer(8080, db);
+        syncServer = new SyncServer(8080, db, new PokemonRewards(this, db));
         syncServer.setOnDataChangeListener(() -> {
             Intent intent = new Intent(ACTION_DATA_CHANGED);
             LocalBroadcastManager.getInstance(this).sendBroadcast(intent);
